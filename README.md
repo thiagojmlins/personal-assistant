@@ -223,69 +223,52 @@ Tests mock all external HTTP calls (Open-Meteo, AwesomeAPI, Baileys bridge) usin
 
 ## VPS Deployment
 
-### nginx reverse proxy
+### Automated setup (recommended)
 
-Place the API behind nginx with TLS. Example `/etc/nginx/sites-available/assistant`:
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name yourdomain.com;
-
-    ssl_certificate     /etc/letsencrypt/live/yourdomain.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:8000/;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-}
-```
-
-### systemd services
-
-**`/etc/systemd/system/personal-assistant.service`**
-
-```ini
-[Unit]
-Description=Personal Assistant API
-After=network.target
-
-[Service]
-User=youruser
-WorkingDirectory=/home/youruser/personal-assistant
-EnvironmentFile=/home/youruser/personal-assistant/.env
-ExecStart=/home/youruser/personal-assistant/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-**`/etc/systemd/system/whatsapp-bridge.service`**
-
-```ini
-[Unit]
-Description=WhatsApp Baileys Bridge
-After=network.target
-
-[Service]
-User=youruser
-WorkingDirectory=/home/youruser/personal-assistant/bridge
-EnvironmentFile=/home/youruser/personal-assistant/.env
-ExecStart=/usr/bin/node index.js
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Enable and start:
+`scripts/setup_vps.sh` handles everything in one shot on a fresh Ubuntu 22.04/24.04 VPS: installs system packages, Node.js, uv, configures the firewall, clones the repo, installs dependencies, sets up nginx, obtains a Let's Encrypt certificate, and installs the systemd units.
 
 ```bash
+# Run as root on the VPS — replace with your actual domain
+sudo bash scripts/setup_vps.sh yourdomain.com
+```
+
+Follow the printed "Next steps" at the end to drop in credentials and scan the WhatsApp QR code.
+
+### Manual setup
+
+The individual config files are in `scripts/`:
+
+| File | Purpose |
+|---|---|
+| `scripts/nginx-assistant.conf` | nginx reverse proxy + TLS config |
+| `scripts/personal-assistant.service` | systemd unit for the FastAPI app |
+| `scripts/whatsapp-bridge.service` | systemd unit for the Baileys bridge |
+
+**nginx** — copy and edit the domain name, then enable:
+
+```bash
+sudo cp scripts/nginx-assistant.conf /etc/nginx/sites-available/assistant
+sudo sed -i 's/yourdomain.com/your-actual-domain.com/g' /etc/nginx/sites-available/assistant
+sudo ln -s /etc/nginx/sites-available/assistant /etc/nginx/sites-enabled/
+sudo certbot --nginx -d your-actual-domain.com
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+**systemd** — copy unit files, adjust the username if not `assistant`, then enable:
+
+```bash
+sudo cp scripts/personal-assistant.service /etc/systemd/system/
+sudo cp scripts/whatsapp-bridge.service /etc/systemd/system/
+sudo systemctl daemon-reload
 sudo systemctl enable personal-assistant whatsapp-bridge
-sudo systemctl start personal-assistant whatsapp-bridge
+sudo systemctl start whatsapp-bridge personal-assistant
+```
+
+**View logs:**
+
+```bash
+journalctl -u personal-assistant -f
+journalctl -u whatsapp-bridge -f
 ```
 
 ---

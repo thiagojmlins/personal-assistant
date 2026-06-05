@@ -1,0 +1,17 @@
+[Unit]
+Description=WhatsApp Baileys Bridge
+After=network.target
+
+[Service]
+User=assistant
+Group=assistant
+WorkingDirectory=/home/assistant/personal-assistant/bridge
+EnvironmentFile=/home/assistant/personal-assistant/.env
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
